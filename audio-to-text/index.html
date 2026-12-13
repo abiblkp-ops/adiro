@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Audio ke Teks</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --ink: #14171f; --muted: #5d6573;
+    --line: #dde1e8; --accent: #2457e6; --accent-ink: #ffffff; --err: #b3261e;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #11141a; --card: #1a1e27; --ink: #eceef3; --muted: #9aa3b2;
+      --line: #2c3340; --accent: #6d93ff; --accent-ink: #0b1020; --err: #ff8a80;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  main { max-width: 720px; margin: 0 auto; padding: 40px 20px 64px; }
+  h1 { font-size: 1.7rem; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 28px; }
+  .card {
+    background: var(--card); border: 1px solid var(--line);
+    border-radius: 12px; padding: 20px;
+  }
+  .drop {
+    display: block; border: 2px dashed var(--line); border-radius: 10px;
+    padding: 28px 16px; text-align: center; cursor: pointer; color: var(--muted);
+  }
+  .drop:hover, .drop.over { border-color: var(--accent); color: var(--ink); }
+  .drop strong { color: var(--ink); }
+  input[type=file] { display: none; }
+  .row { display: flex; gap: 12px; margin-top: 16px; flex-wrap: wrap; }
+  .row label { flex: 1 1 200px; font-size: .9rem; color: var(--muted); }
+  select {
+    width: 100%; margin-top: 4px; padding: 10px; font: inherit;
+    color: var(--ink); background: var(--bg);
+    border: 1px solid var(--line); border-radius: 8px;
+  }
+  button {
+    font: inherit; font-weight: 600; cursor: pointer;
+    border-radius: 8px; border: 1px solid transparent; padding: 11px 18px;
+  }
+  .primary { background: var(--accent); color: var(--accent-ink); margin-top: 18px; width: 100%; }
+  .primary:disabled { opacity: .55; cursor: wait; }
+  .ghost { background: transparent; color: var(--ink); border-color: var(--line); padding: 7px 12px; font-weight: 500; }
+  button:focus-visible, select:focus-visible, .drop:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }
+  #audio { width: 100%; margin-top: 16px; }
+  #result { margin-top: 24px; }
+  #result-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+  #result-head h2 { font-size: 1.05rem; margin: 0; }
+  #text {
+    white-space: pre-wrap; background: var(--card); border: 1px solid var(--line);
+    border-radius: 10px; padding: 16px; min-height: 80px;
+  }
+  .error { color: var(--err); margin-top: 14px; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Audio ke teks</h1>
+  <p class="sub">Unggah rekaman, dapatkan transkripnya.</p>
+
+  <div class="card">
+    <label class="drop" id="drop">
+      <input type="file" id="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.opus,.flac,.aac,.webm">
+      <span id="drop-text"><strong>Pilih file audio</strong> atau seret ke sini<br>MP3, WAV, M4A, OGG, FLAC, AAC, WebM</span>
+    </label>
+    <audio id="audio" controls class="hidden"></audio>
+
+    <div class="row">
+      <label>Bahasa
+        <select id="language">
+          <option value="">Deteksi otomatis</option>
+          <option value="id-ID">Indonesia</option>
+          <option value="en-US">Inggris (AS)</option>
+          <option value="jv-ID">Jawa</option>
+          <option value="ms-MY">Melayu</option>
+        </select>
+      </label>
+      <label>Gaya transkrip
+        <select id="mode">
+          <option value="smart">Rapi (hapus "eh", "um", tambah paragraf)</option>
+          <option value="verbatim">Persis seperti diucapkan</option>
+        </select>
+      </label>
+    </div>
+
+    <button class="primary" id="go" disabled>Transkrip</button>
+    <div class="error hidden" id="error" role="alert"></div>
+  </div>
+
+  <section id="result" class="hidden">
+    <div id="result-head">
+      <h2>Hasil</h2>
+      <div>
+        <button class="ghost" id="copy">Salin</button>
+        <button class="ghost" id="download">Unduh .txt</button>
+      </div>
+    </div>
+    <div id="text"></div>
+  </section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const fileInput = $("file"), go = $("go"), drop = $("drop");
+let currentFile = null;
+
+function setFile(f) {
+  if (!f) return;
+  currentFile = f;
+  $("drop-text").innerHTML = "<strong>" + f.name.replace(/</g, "&lt;") + "</strong><br>Klik untuk ganti file";
+  $("audio").src = URL.createObjectURL(f);
+  $("audio").classList.remove("hidden");
+  go.disabled = false;
+  $("error").classList.add("hidden");
+}
+
+fileInput.addEventListener("change", () => setFile(fileInput.files[0]));
+["dragenter", "dragover"].forEach(e => drop.addEventListener(e, ev => { ev.preventDefault(); drop.classList.add("over"); }));
+["dragleave", "drop"].forEach(e => drop.addEventListener(e, ev => { ev.preventDefault(); drop.classList.remove("over"); }));
+drop.addEventListener("drop", ev => setFile(ev.dataTransfer.files[0]));
+
+go.addEventListener("click", async () => {
+  if (!currentFile) return;
+  const fd = new FormData();
+  fd.append("audio", currentFile);
+  fd.append("language", $("language").value);
+  fd.append("mode", $("mode").value);
+
+  go.disabled = true;
+  go.textContent = "Sedang mentranskrip…";
+  $("error").classList.add("hidden");
+
+  try {
+    const res = await fetch("/api/transcribe", { method: "POST", body: fd });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Terjadi kesalahan.");
+    $("text").textContent = data.text;
+    $("result").classList.remove("hidden");
+  } catch (err) {
+    $("error").textContent = err.message;
+    $("error").classList.remove("hidden");
+  } finally {
+    go.disabled = false;
+    go.textContent = "Transkrip";
+  }
+});
+
+$("copy").addEventListener("click", async () => {
+  await navigator.clipboard.writeText($("text").textContent);
+  $("copy").textContent = "Tersalin";
+  setTimeout(() => $("copy").textContent = "Salin", 1500);
+});
+
+$("download").addEventListener("click", () => {
+  const blob = new Blob([$("text").textContent], { type: "text/plain;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = (currentFile ? currentFile.name.replace(/\.[^.]+$/, "") : "transkrip") + ".txt";
+  a.click();
+});
+</script>
+</body>
+</html>
